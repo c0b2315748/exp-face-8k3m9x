@@ -1,0 +1,1290 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>顔イラストの違和感評価実験</title>
+
+  <!-- jsPsych 7.3.3 の本体と公式プラグイン（CDN） -->
+  <script src="https://unpkg.com/jspsych@7.3.3"></script>
+  <script src="https://unpkg.com/@jspsych/plugin-survey-html-form@1.0.3"></script>
+
+  <style>
+    body {
+      margin: 0;
+      padding: 20px 12px;
+      text-align: center;
+      font-family: -apple-system, BlinkMacSystemFont, "Hiragino Kaku Gothic ProN", "Hiragino Sans", Meiryo, sans-serif;
+      -webkit-user-select: none;
+      user-select: none;
+      background-color: #f5f7fa;
+      color: #222;
+      box-sizing: border-box;
+    }
+
+    .center-block {
+      margin: 0 auto;
+      display: block;
+      width: 100%;
+      max-width: 860px;
+      background: #fff;
+      padding: 24px 20px;
+      border-radius: 10px;
+      box-shadow: 0 2px 12px rgba(0, 0, 0, 0.08);
+      box-sizing: border-box;
+    }
+
+    /* 全ての設問の最初に出す想定注釈 */
+    .assumption-note {
+      background: #fff8e1;
+      border: 1px solid #ffe082;
+      border-left: 4px solid #f59e0b;
+      color: #5d4037;
+      padding: 8px 12px;
+      margin: 8px auto 12px auto;
+      border-radius: 6px;
+      font-size: 13.5px;
+      font-weight: bold;
+      max-width: 720px;
+      box-sizing: border-box;
+    }
+
+    /* 導入画面のサンプル画像グリッド */
+    .sample-section {
+      margin: 16px 0 18px 0;
+      padding: 14px;
+      background: #f8fafc;
+      border: 1px solid #e2e8f0;
+      border-radius: 8px;
+      text-align: left;
+    }
+
+    .sample-section-title {
+      margin: 0 0 10px 0;
+      font-size: 15px;
+      font-weight: bold;
+      color: #1e293b;
+    }
+
+    .sample-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 12px;
+    }
+
+    @media (max-width: 640px) {
+      .sample-grid {
+        grid-template-columns: 1fr;
+      }
+    }
+
+    .sample-card {
+      background: #fff;
+      border: 1px solid #cbd5e1;
+      border-radius: 8px;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      text-align: center;
+      box-sizing: border-box;
+    }
+
+    .sample-card.is-target {
+      border: 2px solid #0066cc;
+      background: #f0f7ff;
+    }
+
+    .sample-card.is-excluded {
+      border: 1px solid #cbd5e1;
+      background: #f8fafc;
+    }
+
+    .sample-badge {
+      display: inline-block;
+      padding: 3px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: bold;
+      margin-bottom: 8px;
+    }
+
+    .sample-badge.target {
+      background: #0066cc;
+      color: #fff;
+    }
+
+    .sample-badge.excluded {
+      background: #64748b;
+      color: #fff;
+    }
+
+    .sample-img-wrap {
+      width: 100%;
+      height: 180px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #fff;
+      border: 1px solid #e2e8f0;
+      border-radius: 4px;
+      overflow: hidden;
+      margin-bottom: 8px;
+    }
+
+    .sample-img {
+      max-width: 100%;
+      max-height: 100%;
+      width: auto;
+      height: auto;
+      object-fit: contain;
+      display: block;
+    }
+
+    .sample-caption {
+      margin: 0;
+      font-size: 13px;
+      line-height: 1.45;
+      color: #334155;
+    }
+
+    /* セクション1：高画質img + 透過Canvasオーバーレイ */
+    .canvas-wrapper {
+      position: relative;
+      display: inline-block;
+      margin: 8px auto 10px auto;
+      max-width: 100%;
+      line-height: 0;
+      border: 1px solid #666;
+      background: #fff;
+      touch-action: none;
+    }
+
+    .canvas-bg-img {
+      display: block;
+      max-width: 100%;
+      max-height: 48vh;
+      width: auto;
+      height: auto;
+      pointer-events: none;
+      user-select: none;
+      -webkit-user-drag: none;
+    }
+
+    .lasso-overlay {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+      cursor: crosshair;
+      display: block;
+    }
+
+    .static-img {
+      border: 1px solid #666;
+      max-width: 100%;
+      max-height: 48vh;
+      width: auto;
+      height: auto;
+      margin: 10px auto 14px auto;
+      display: block;
+      background: #fff;
+    }
+
+    .btn-sub {
+      padding: 8px 16px;
+      background: #555;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      margin: 4px;
+      cursor: pointer;
+      font-size: 14px;
+    }
+
+    .btn-sub:hover {
+      background: #333;
+    }
+
+    .btn-back {
+      padding: 10px 20px;
+      background: #e9ecef;
+      color: #333;
+      border: 1px solid #ced4da;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 14px;
+      font-weight: bold;
+      margin-top: 12px;
+    }
+
+    .btn-back:hover {
+      background: #dee2e6;
+    }
+
+    .btn-download {
+      padding: 14px 32px;
+      font-size: 16px;
+      font-weight: bold;
+      background: #0066cc;
+      color: #fff;
+      border-radius: 6px;
+      border: none;
+      cursor: pointer;
+      margin-top: 16px;
+    }
+
+    .btn-download:hover {
+      background: #0052a3;
+    }
+
+    .parts-box {
+      margin: 10px auto 16px auto;
+      display: flex;
+      flex-direction: column;
+      align-items: flex-start;
+      gap: 8px;
+      width: 100%;
+      max-width: 440px;
+      text-align: left;
+    }
+
+    .parts-box label {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      width: 100%;
+      background: #f4f7fa;
+      padding: 9px 12px;
+      border-radius: 6px;
+      border: 1px solid #cfd8e3;
+      cursor: pointer;
+      font-size: 15px;
+      box-sizing: border-box;
+    }
+
+    .parts-box label.special-opt {
+      background: #fff8f0;
+      border-color: #ecd0b0;
+    }
+
+    .parts-box input[type="checkbox"] {
+      width: 18px;
+      height: 18px;
+      cursor: pointer;
+      flex-shrink: 0;
+    }
+
+    .system-box {
+      background: #eef6ff;
+      border: 2px solid #0066cc;
+      border-left: 6px solid #0066cc;
+      border-radius: 6px;
+      padding: 12px 16px;
+      margin: 12px auto;
+      font-size: 16px;
+      text-align: left;
+      width: 100%;
+      max-width: 720px;
+      box-sizing: border-box;
+    }
+
+    /* 1〜5ラジオボタンUIのスタイル */
+    .radio-scale-box {
+      width: 100%;
+      max-width: 720px;
+      margin: 16px auto;
+      padding: 16px;
+      background: #fafafa;
+      border: 1px solid #e0e0e0;
+      border-radius: 6px;
+      box-sizing: border-box;
+      text-align: center;
+    }
+
+    .radio-scale-options {
+      display: flex;
+      justify-content: space-between;
+      margin: 12px 0 6px 0;
+      padding: 0 10px;
+    }
+
+    .radio-scale-options label {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+      cursor: pointer;
+      font-weight: bold;
+      font-size: 16px;
+      min-width: 40px;
+    }
+
+    .radio-scale-options input[type="radio"] {
+      width: 22px;
+      height: 22px;
+      cursor: pointer;
+    }
+
+    .slider-labels {
+      display: flex;
+      justify-content: space-between;
+      margin-top: 6px;
+      font-size: 13px;
+      color: #555;
+      gap: 8px;
+    }
+
+    .warning-text {
+      color: #c9302c;
+      font-size: 13px;
+      margin-top: 16px;
+      margin-bottom: 4px;
+      font-weight: bold;
+    }
+
+    .inline-error {
+      display: none;
+      margin: 12px auto 0 auto;
+      padding: 10px 14px;
+      max-width: 720px;
+      background: #fdecea;
+      color: #b71c1c;
+      border: 1px solid #f5c6cb;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: bold;
+      text-align: left;
+    }
+
+    /* ページ内警告モーダル */
+    .modal-overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0, 0, 0, 0.48);
+      z-index: 9999;
+      align-items: center;
+      justify-content: center;
+      padding: 16px;
+    }
+
+    .modal-overlay.is-open {
+      display: flex;
+    }
+
+    .modal-dialog {
+      background: #fff;
+      max-width: 420px;
+      width: 100%;
+      border-radius: 10px;
+      padding: 22px 20px;
+      box-shadow: 0 8px 28px rgba(0, 0, 0, 0.22);
+      text-align: left;
+      box-sizing: border-box;
+    }
+
+    .modal-title {
+      margin: 0 0 10px 0;
+      font-size: 17px;
+      font-weight: bold;
+      color: #b71c1c;
+    }
+
+    .modal-message {
+      margin: 0 0 18px 0;
+      font-size: 15px;
+      line-height: 1.55;
+      color: #222;
+    }
+
+    .modal-actions {
+      text-align: right;
+    }
+
+    .modal-ok-btn {
+      padding: 9px 22px;
+      background: #0066cc;
+      color: #fff;
+      border: none;
+      border-radius: 6px;
+      font-size: 14px;
+      font-weight: bold;
+      cursor: pointer;
+    }
+
+    .modal-ok-btn:hover {
+      background: #0052a3;
+    }
+
+    textarea {
+      width: 100%;
+      max-width: 720px;
+      min-height: 64px;
+      margin-top: 6px;
+      font-family: inherit;
+      font-size: 14px;
+      padding: 8px;
+      box-sizing: border-box;
+      display: block;
+      margin-left: auto;
+      margin-right: auto;
+      border: 1px solid #ccc;
+      border-radius: 6px;
+    }
+
+    .jspsych-btn {
+      padding: 12px 28px !important;
+      font-size: 16px !important;
+      font-weight: bold !important;
+      background: #0066cc !important;
+      color: #fff !important;
+      border-radius: 6px !important;
+      border: none !important;
+      cursor: pointer !important;
+      margin-top: 15px !important;
+    }
+
+    .jspsych-btn:hover {
+      background: #0052a3 !important;
+    }
+  </style>
+</head>
+
+<body>
+  <div id="jspsych-target"></div>
+
+  <div id="validationModal" class="modal-overlay" role="alertdialog" aria-modal="true" aria-labelledby="validationModalTitle">
+    <div class="modal-dialog">
+      <p id="validationModalTitle" class="modal-title">入力内容の確認</p>
+      <p id="validationModalMessage" class="modal-message"></p>
+      <div class="modal-actions">
+        <button type="button" id="validationModalOkBtn" class="modal-ok-btn">OK</button>
+      </div>
+    </div>
+  </div>
+</body>
+
+<script>
+const jsPsych = initJsPsych({
+  display_element: "jspsych-target",
+  override_safe_mode: true
+});
+
+const timeline = [];
+
+/* === 画像リストと判定データ === */
+const baseStimuli = [
+  { id: "face1", file: "stimuli/face1_鼻(鼻).png", systemJudgment: "鼻がずれている(要確認)" },
+  { id: "face2", file: "stimuli/face2_眉鼻口(左眉、鼻).png", systemJudgment: "左眉、鼻がずれている(要確認)" },
+  { id: "face3", file: "stimuli/face3_正常.png", systemJudgment: "正常なバランス" },
+  { id: "face4", file: "stimuli/face4_目大(異常なし).png", systemJudgment: "正常なバランス" },
+  { id: "face5", file: "stimuli/face5_(右眉、口、鼻、やや輪郭).png", systemJudgment: "右眉、口、鼻がずれている(要確認) / 輪郭がややずれている(ややズレあり)" },
+  { id: "face6", file: "stimuli/face6_正常.png", systemJudgment: "正常なバランス" },
+  { id: "face7", file: "stimuli/face7_鼻口(鼻口).png", systemJudgment: "鼻、口がずれている(要確認)" },
+  { id: "face8", file: "stimuli/face8_輪郭(やや輪郭).png", systemJudgment: "輪郭がややずれている(ややズレあり)" }
+];
+
+const PART_OPTIONS = ["目", "眉", "鼻", "口", "輪郭", "その他"];
+const SPECIAL_OPTIONS = [
+  "違和感なし",
+  "箇所不明だが何となく違和感がある",
+  "わからない（判断がつかない）"
+];
+
+let savedParticipantId = "";
+let goBackToIdInput = false;
+
+function escapeHtml(str) {
+  return String(str)
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&#39;");
+}
+
+function closeValidationModal() {
+  const modal = document.getElementById("validationModal");
+  if (modal) {
+    modal.classList.remove("is-open");
+  }
+}
+
+(function initValidationModal() {
+  const okBtn = document.getElementById("validationModalOkBtn");
+  const modal = document.getElementById("validationModal");
+  if (okBtn) {
+    okBtn.addEventListener("click", closeValidationModal);
+  }
+  if (modal) {
+    modal.addEventListener("click", function(e) {
+      if (e.target === modal) closeValidationModal();
+    });
+  }
+})();
+
+function showValidationError(msg) {
+  const errBox = document.getElementById("validationErrorBox");
+  if (errBox) {
+    errBox.textContent = msg;
+    errBox.style.display = "block";
+    errBox.scrollIntoView({ behavior: "smooth", block: "nearest" });
+  }
+  const modal = document.getElementById("validationModal");
+  const modalMsg = document.getElementById("validationModalMessage");
+  const okBtn = document.getElementById("validationModalOkBtn");
+  if (modal && modalMsg) {
+    modalMsg.textContent = msg;
+    modal.classList.add("is-open");
+    if (okBtn) okBtn.focus();
+  }
+}
+
+function clearValidationError() {
+  const errBox = document.getElementById("validationErrorBox");
+  if (errBox) {
+    errBox.textContent = "";
+    errBox.style.display = "none";
+  }
+}
+
+/* === ステップ 1 ＆ セクション 1 第1問（第1問のみID入力画面へ戻れるループ構成） === */
+function createSection1Trial(stim, idx) {
+  return {
+    type: jsPsychSurveyHtmlForm,
+    html: function() {
+      // 上から「パーツ選択肢」→「特殊選択肢」の順で縦並び表示
+      const partsHtml = PART_OPTIONS.map((part, i) => `
+        <label for="pt_${idx}_${i}">
+          <input type="checkbox" class="part-checkbox part-cb" name="selected_parts" value="${part}" id="pt_${idx}_${i}">
+          <span>${part}</span>
+        </label>
+      `).join("");
+
+      const specialHtml = SPECIAL_OPTIONS.map((opt, i) => `
+        <label for="sp_${idx}_${i}" class="special-opt">
+          <input type="checkbox" class="part-checkbox special-cb" name="selected_parts" value="${opt}" id="sp_${idx}_${i}">
+          <strong>${opt}</strong>
+        </label>
+      `).join("");
+
+      const backButtonHtml = idx === 0
+        ? `<div><button type="button" class="btn-back" id="backToIdBtn">← 実験ID入力画面に戻る</button></div>`
+        : "";
+
+      const warningHtml = idx === 0
+        ? `<p class="warning-text">※この問題のみ「実験ID入力画面に戻る」ことができます。次へ進むと戻れません。</p>`
+        : `<p class="warning-text">※「次へ進む」を押すと前の問題に戻ることはできません。</p>`;
+
+      return `
+        <div class="center-block">
+          <p style="font-size:14px; margin:0;">前半 ${idx + 1} / ${baseStimuli.length} 枚目（全16問中 ${idx + 1} 問目）</p>
+          <div class="assumption-note">※一般的な美少女・少年アニメキャラクターの顔立ちを想定してご回答ください。</div>
+          <h4 style="margin:6px 0 10px 0;">気になる箇所があれば画像上をドラッグして囲んでください</h4>
+
+          <div class="canvas-wrapper">
+            <img id="stimBgImg" src="${stim.file}" alt="${stim.id}" class="canvas-bg-img" draggable="false">
+            <canvas id="lassoCanvas" class="lasso-overlay"></canvas>
+          </div>
+
+          <div>
+            <button type="button" class="btn-sub" id="undoLasso">1つ戻す</button>
+            <button type="button" class="btn-sub" id="resetLasso">囲みを全消去</button>
+          </div>
+
+          <p style="margin-top:16px; margin-bottom:4px; font-weight:bold;">違和感のあった箇所（必須・複数選択可）</p>
+          <div class="parts-box">
+            ${partsHtml}
+            ${specialHtml}
+          </div>
+
+          <div id="degreeContainer" class="radio-scale-box" style="display:none;">
+            <p style="margin:0; font-weight:bold;">違和感の度合い（必須・1〜5の低い順）</p>
+            <div class="radio-scale-options">
+              <label><input type="radio" name="discomfort_degree" value="1">1</label>
+              <label><input type="radio" name="discomfort_degree" value="2">2</label>
+              <label><input type="radio" name="discomfort_degree" value="3">3</label>
+              <label><input type="radio" name="discomfort_degree" value="4">4</label>
+              <label><input type="radio" name="discomfort_degree" value="5">5</label>
+            </div>
+            <div class="slider-labels">
+              <span>1: わずかな違和感</span>
+              <span>3: 中程度</span>
+              <span>5: 強い違和感</span>
+            </div>
+          </div>
+
+          <p style="margin-top:14px; margin-bottom:2px; font-weight:bold;">補足・違和感の理由（任意）</p>
+          <textarea name="reason_text" id="reason_text" placeholder="例：右目が外側に寄りすぎている気がする、など"></textarea>
+
+          <div id="validationErrorBox" class="inline-error"></div>
+          ${warningHtml}
+          ${backButtonHtml}
+        </div>
+      `;
+    },
+    button_label: "次へ進む",
+    data: {
+      section: "part1_with_lasso",
+      question_num: idx + 1,
+      stim_id: stim.id,
+      img: stim.file,
+      system_judgment: stim.systemJudgment
+    },
+    on_load: function() {
+      const imgEl = document.getElementById("stimBgImg");
+      const canvas = document.getElementById("lassoCanvas");
+      const ctx = canvas.getContext("2d");
+
+      window._currentLassoList = [];
+      window._currentImgMeta = { natW: 0, natH: 0, drawW: 0, drawH: 0 };
+      window._currentSelectedParts = [];
+      window._currentDiscomfortDegree = null;
+      window._currentReasonText = "";
+      let currentLasso = [];
+      let drawing = false;
+      let cssW = 0;
+      let cssH = 0;
+
+      const degreeContainer = document.getElementById("degreeContainer");
+      const allCbs = Array.from(document.querySelectorAll(".part-checkbox"));
+      const specialCbs = Array.from(document.querySelectorAll(".special-cb"));
+      const partCbs = Array.from(document.querySelectorAll(".part-cb"));
+
+      function redrawAll() {
+        const dpr = window.devicePixelRatio || 1;
+        ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+        ctx.clearRect(0, 0, cssW, cssH);
+
+        // 確定済み囲み（赤）
+        ctx.strokeStyle = "#e60000";
+        ctx.lineWidth = 2.5;
+        ctx.lineCap = "round";
+        ctx.lineJoin = "round";
+        for (const poly of window._currentLassoList) {
+          if (poly.length < 2) continue;
+          ctx.beginPath();
+          ctx.moveTo(poly[0].x, poly[0].y);
+          poly.forEach(p => ctx.lineTo(p.x, p.y));
+          ctx.closePath();
+          ctx.stroke();
+        }
+
+        // 描画中囲み（青）
+        if (currentLasso.length > 1) {
+          ctx.strokeStyle = "#0066cc";
+          ctx.lineWidth = 2.5;
+          ctx.lineCap = "round";
+          ctx.lineJoin = "round";
+          ctx.beginPath();
+          ctx.moveTo(currentLasso[0].x, currentLasso[0].y);
+          currentLasso.forEach(p => ctx.lineTo(p.x, p.y));
+          ctx.stroke();
+        }
+      }
+
+      function syncCanvasSize() {
+        if (!imgEl || !imgEl.naturalWidth) return;
+        const rect = imgEl.getBoundingClientRect();
+        if (rect.width <= 0 || rect.height <= 0) return;
+
+        const prevW = cssW;
+        const prevH = cssH;
+        cssW = rect.width;
+        cssH = rect.height;
+
+        // ウィンドウリサイズ時は既存ポリゴン座標も比率追従
+        if (prevW > 0 && prevH > 0 && (Math.abs(prevW - cssW) > 1 || Math.abs(prevH - cssH) > 1)) {
+          const rx = cssW / prevW;
+          const ry = cssH / prevH;
+          window._currentLassoList = window._currentLassoList.map(poly =>
+            poly.map(p => ({ x: p.x * rx, y: p.y * ry }))
+          );
+        }
+
+        const dpr = window.devicePixelRatio || 1;
+        canvas.width = Math.max(1, Math.round(cssW * dpr));
+        canvas.height = Math.max(1, Math.round(cssH * dpr));
+        window._currentImgMeta = {
+          natW: imgEl.naturalWidth,
+          natH: imgEl.naturalHeight,
+          drawW: Math.round(cssW),
+          drawH: Math.round(cssH)
+        };
+        redrawAll();
+      }
+
+      if (imgEl.complete && imgEl.naturalWidth > 0) {
+        syncCanvasSize();
+      } else {
+        imgEl.addEventListener("load", syncCanvasSize);
+      }
+
+      function isMeaningfulStroke(pts) {
+        if (!pts || pts.length < 3) return false;
+        let minX = pts[0].x, maxX = pts[0].x, minY = pts[0].y, maxY = pts[0].y;
+        for (const p of pts) {
+          if (p.x < minX) minX = p.x;
+          if (p.x > maxX) maxX = p.x;
+          if (p.y < minY) minY = p.y;
+          if (p.y > maxY) maxY = p.y;
+        }
+        return Math.hypot(maxX - minX, maxY - minY) >= 12;
+      }
+
+      function getPos(e) {
+        const rect = canvas.getBoundingClientRect();
+        const clientX = (e.touches && e.touches.length) ? e.touches[0].clientX
+                      : ((e.changedTouches && e.changedTouches.length) ? e.changedTouches[0].clientX
+                      : e.clientX);
+        const clientY = (e.touches && e.touches.length) ? e.touches[0].clientY
+                      : ((e.changedTouches && e.changedTouches.length) ? e.changedTouches[0].clientY
+                      : e.clientY);
+        return {
+          x: clientX - rect.left,
+          y: clientY - rect.top
+        };
+      }
+
+      function updateDegreeVisibility() {
+        const checkedValues = allCbs.filter(cb => cb.checked).map(cb => cb.value);
+        const requiresDegree = checkedValues.some(v => v !== "違和感なし" && v !== "わからない（判断がつかない）");
+        degreeContainer.style.display = requiresDegree ? "block" : "none";
+        if (!requiresDegree) {
+          document.querySelectorAll('input[name="discomfort_degree"]').forEach(r => { r.checked = false; });
+        }
+      }
+
+      function startDraw(e) {
+        if (cssW <= 0) syncCanvasSize();
+        drawing = true;
+        currentLasso = [getPos(e)];
+      }
+
+      function moveDraw(e) {
+        if (!drawing) return;
+        currentLasso.push(getPos(e));
+        redrawAll();
+      }
+
+      function endDraw(e) {
+        if (!drawing) return;
+        drawing = false;
+        if (e) currentLasso.push(getPos(e));
+        if (isMeaningfulStroke(currentLasso)) {
+          window._currentLassoList.push(currentLasso);
+          specialCbs.forEach(scb => { scb.checked = false; });
+          updateDegreeVisibility();
+          clearValidationError();
+        }
+        currentLasso = [];
+        redrawAll();
+      }
+
+      canvas.addEventListener("mousedown", startDraw);
+      canvas.addEventListener("mousemove", moveDraw);
+      window.addEventListener("mouseup", endDraw);
+      canvas.addEventListener("touchstart", startDraw, { passive: true });
+      canvas.addEventListener("touchmove", moveDraw, { passive: true });
+      window.addEventListener("touchend", endDraw);
+      window.addEventListener("resize", syncCanvasSize);
+
+      // クリーンアップ用に保持
+      window._cleanupSection1Listeners = function() {
+        window.removeEventListener("mouseup", endDraw);
+        window.removeEventListener("touchend", endDraw);
+        window.removeEventListener("resize", syncCanvasSize);
+      };
+
+      document.getElementById("undoLasso").addEventListener("click", function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window._currentLassoList.pop();
+        currentLasso = [];
+        redrawAll();
+      });
+
+      document.getElementById("resetLasso").addEventListener("click", function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        window._currentLassoList = [];
+        currentLasso = [];
+        redrawAll();
+      });
+
+      specialCbs.forEach(scb => {
+        scb.addEventListener("change", function() {
+          if (scb.checked) {
+            allCbs.forEach(cb => { if (cb !== scb) cb.checked = false; });
+            window._currentLassoList = [];
+            currentLasso = [];
+            redrawAll();
+          }
+          updateDegreeVisibility();
+          clearValidationError();
+        });
+      });
+
+      partCbs.forEach(pcb => {
+        pcb.addEventListener("change", function() {
+          if (pcb.checked) {
+            specialCbs.forEach(scb => { scb.checked = false; });
+          }
+          updateDegreeVisibility();
+          clearValidationError();
+        });
+      });
+
+      document.querySelectorAll('input[name="discomfort_degree"]').forEach(radio => {
+        radio.addEventListener("change", clearValidationError);
+      });
+
+      if (idx === 0) {
+        const backBtn = document.getElementById("backToIdBtn");
+        if (backBtn) {
+          backBtn.addEventListener("click", function(ev) {
+            ev.preventDefault();
+            ev.stopPropagation();
+            if (window._cleanupSection1Listeners) {
+              window._cleanupSection1Listeners();
+            }
+            goBackToIdInput = true;
+            jsPsych.finishTrial({ cancelled_by_back: true });
+          });
+        }
+      }
+
+      // キャプチャフェーズ(useCapture = true)でjsPsychプラグインのsubmitハンドラより先に実行し、未回答時は完全に送信を阻止する
+      const formEl = document.querySelector("#jspsych-target form");
+      if (formEl) {
+        formEl.setAttribute("novalidate", "novalidate");
+        formEl.addEventListener("submit", function(e) {
+          const checkedValues = allCbs.filter(cb => cb.checked).map(cb => cb.value);
+          const lassoCount = window._currentLassoList.length;
+
+          if (checkedValues.length === 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            showValidationError("違和感のある箇所、または「違和感なし」「箇所不明だが何となく違和感がある」「わからない（判断がつかない）」のいずれかを選択してください。");
+            return false;
+          }
+
+          const isSpecialNoLasso = checkedValues.some(v => SPECIAL_OPTIONS.includes(v));
+          if (!isSpecialNoLasso && lassoCount === 0) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            showValidationError("違和感のあるパーツを選択した場合は、画像上で該当箇所を1つ以上ドラッグして囲んでください。");
+            return false;
+          }
+
+          const requiresDegree = checkedValues.some(v => v !== "違和感なし" && v !== "わからない（判断がつかない）");
+          const selectedDegree = document.querySelector('input[name="discomfort_degree"]:checked');
+          if (requiresDegree && !selectedDegree) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            showValidationError("「違和感の度合い（1〜5）」を選択してください。");
+            return false;
+          }
+
+          window._currentSelectedParts = checkedValues;
+          window._currentDiscomfortDegree = selectedDegree ? selectedDegree.value : null;
+          const reasonEl = document.getElementById("reason_text");
+          window._currentReasonText = reasonEl ? reasonEl.value : "";
+          return true;
+        }, true);
+      }
+    },
+    on_finish: function(data) {
+      if (window._cleanupSection1Listeners) {
+        window._cleanupSection1Listeners();
+        window._cleanupSection1Listeners = null;
+      }
+      if (!data.cancelled_by_back) {
+        data.lasso = window._currentLassoList || [];
+        data.img_meta = window._currentImgMeta || {};
+        data.selected_parts = window._currentSelectedParts || [];
+        data.discomfort_degree = window._currentDiscomfortDegree;
+        data.reason_text = window._currentReasonText || "";
+      }
+    }
+  };
+}
+
+const step1Trial = {
+  type: jsPsychSurveyHtmlForm,
+  html: function() {
+    return `
+      <div class="center-block">
+        <h2>顔イラストの違和感評価実験</h2>
+        <p style="text-align:left; line-height:1.6;">
+          本実験では、キャラクター顔イラストの「パーツ配置・バランス・構造上の違和感」について評価を行っていただきます。<br>
+          直感的に「変だな」「気になるな」と感じたままをお答えください。
+        </p>
+        <div style="background:#fff3cd; border:1px solid #ffeeba; padding:12px; margin:15px 0; border-radius:4px; font-size:14px; text-align:left; line-height:1.6;">
+          ※一般的な美少女・少年向けアニメキャラクターの顔立ちを想定してご回答ください。<br>
+          ※全16問（前半8問：囲み描画あり／後半8問：システム判定の納得度評価）です。<br>
+          ※実験開始後は前の問題に戻ることはできません（第1問目のみ、この実験ID入力画面へ戻ることができます）。
+        </div>
+
+        <div class="sample-section">
+          <p class="sample-section-title">想定するイラストのバランス例</p>
+          <div class="sample-grid">
+            <div class="sample-card is-target">
+              <span class="sample-badge target">今回想定する絵（対象）</span>
+              <div class="sample-img-wrap">
+                <img src="stimuli/face_sample1.png" alt="face_sample1" class="sample-img intro-sample-img">
+              </div>
+              <p class="sample-caption">
+                <strong>一般的な美少女・少年アニメキャラクターの顔立ち</strong><br>
+                このバランスの顔立ちを基準として違和感を評価してください。
+              </p>
+            </div>
+            <div class="sample-card is-excluded">
+              <span class="sample-badge excluded">対象外</span>
+              <div class="sample-img-wrap">
+                <img src="stimuli/face_sample2.png" alt="face_sample2" class="sample-img intro-sample-img">
+              </div>
+              <p class="sample-caption">
+                <strong>ギャグ・SD（スーパーデフォルメ）・極端なデフォルメ表現</strong><br>
+                今回の評価基準としては対象外です。
+              </p>
+            </div>
+            <div class="sample-card is-excluded">
+              <span class="sample-badge excluded">対象外</span>
+              <div class="sample-img-wrap">
+                <img src="stimuli/face_sample3.png" alt="face_sample3" class="sample-img intro-sample-img">
+              </div>
+              <p class="sample-caption">
+                <strong>ギャグ・SD（スーパーデフォルメ）・極端なデフォルメ表現</strong><br>
+                今回の評価基準としては対象外です。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <p style="margin-top:20px; font-weight:bold;">
+          実験IDを入力してください（半角英数字）:<br>
+          <input type="text" id="participant_id_input" name="participant_id" value="${escapeHtml(savedParticipantId)}" autocomplete="off" style="font-size:18px; padding:6px 10px; margin-top:8px; text-align:center; border:1px solid #888; border-radius:4px;">
+        </p>
+        <div id="validationErrorBox" class="inline-error"></div>
+        <p class="warning-text">※「実験を開始する」を押すとセクション1へ進みます。</p>
+      </div>
+    `;
+  },
+  button_label: "実験を開始する",
+  data: {
+    section: "intro_id_input"
+  },
+  on_load: function() {
+    goBackToIdInput = false;
+
+    // 3枚のサンプル画像のサイズが異なる場合、一番小さいもの（最大180px）に高さを揃える
+    const sampleImgs = Array.from(document.querySelectorAll(".intro-sample-img"));
+    const sampleWraps = Array.from(document.querySelectorAll(".sample-img-wrap"));
+    let loadedCount = 0;
+    function adjustSampleHeights() {
+      const heights = sampleImgs
+        .map(im => im.naturalHeight)
+        .filter(h => h > 0);
+      if (heights.length === sampleImgs.length) {
+        const minNatH = Math.min(...heights);
+        const targetH = Math.min(180, minNatH);
+        sampleWraps.forEach(wrap => {
+          wrap.style.height = targetH + "px";
+        });
+      }
+    }
+    sampleImgs.forEach(im => {
+      if (im.complete && im.naturalHeight > 0) {
+        loadedCount++;
+      } else {
+        im.addEventListener("load", adjustSampleHeights);
+      }
+    });
+    if (loadedCount === sampleImgs.length) {
+      adjustSampleHeights();
+    }
+
+    const idInput = document.getElementById("participant_id_input");
+    if (idInput) {
+      idInput.addEventListener("input", clearValidationError);
+    }
+
+    const formEl = document.querySelector("#jspsych-target form");
+    if (formEl) {
+      formEl.setAttribute("novalidate", "novalidate");
+      formEl.addEventListener("submit", function(e) {
+        const val = idInput ? idInput.value.trim() : "";
+        if (!val) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          showValidationError("実験IDを入力してください。");
+          return false;
+        }
+        if (!/^[a-zA-Z0-9_-]+$/.test(val)) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          showValidationError("実験IDは半角英数字（およびハイフン・アンダースコア）で入力してください。");
+          return false;
+        }
+        return true;
+      }, true);
+    }
+  },
+  on_finish: function(data) {
+    const pId = (data.response && data.response.participant_id ? data.response.participant_id : "").trim();
+    savedParticipantId = pId;
+    jsPsych.data.addProperties({ participant_id: pId });
+  }
+};
+
+/* === ステップ1 + 前半第1問（第1問からステップ1へ戻れる） === */
+timeline.push({
+  timeline: [step1Trial, createSection1Trial(baseStimuli[0], 0)],
+  loop_function: function() {
+    return goBackToIdInput;
+  }
+});
+
+/* === 前半 第2問〜第8問 === */
+for (let i = 1; i < baseStimuli.length; i++) {
+  timeline.push(createSection1Trial(baseStimuli[i], i));
+}
+
+/* === 3. 中締め画面（前半完了） === */
+timeline.push({
+  type: jsPsychSurveyHtmlForm,
+  html: `
+    <div class="center-block">
+      <h3>前半（8問）が終了しました</h3>
+      <p style="text-align:left; line-height:1.6;">
+        後半の8問では、囲み描画の作業はありません。<br>
+        各画像に対して<strong>「システムの判定結果」</strong>が表示されますので、その判定に対する<strong>納得度（1〜5）</strong>をお答えください。
+      </p>
+      <p class="warning-text">※「後半（8問）を開始する」を押すと前の問題に戻ることはできません。</p>
+    </div>
+  `,
+  button_label: "後半（8問）を開始する",
+  data: {
+    section: "mid_break"
+  }
+});
+
+/* === 4. 後半8問：システム出力に対する納得度評価セクション === */
+baseStimuli.forEach(function(stim, idx) {
+  const totalNum = baseStimuli.length + idx + 1;
+  timeline.push({
+    type: jsPsychSurveyHtmlForm,
+    html: function() {
+      return `
+        <div class="center-block">
+          <p style="font-size:14px; margin:0;">後半 ${idx + 1} / ${baseStimuli.length} 枚目（全16問中 ${totalNum} 問目）</p>
+          <div class="assumption-note">※一般的な美少女・少年アニメキャラクターの顔立ちを想定してご回答ください。</div>
+
+          <img src="${stim.file}" alt="${stim.id}" class="static-img">
+
+          <div class="system-box">
+            <strong>システムの判定結果:</strong><br>
+            ${stim.systemJudgment}
+          </div>
+
+          <div class="radio-scale-box">
+            <p style="margin:0; font-weight:bold;">この判定結果に対する納得度（必須・1〜5の低い順）</p>
+            <div class="radio-scale-options">
+              <label><input type="radio" name="satisfaction_degree" value="1">1</label>
+              <label><input type="radio" name="satisfaction_degree" value="2">2</label>
+              <label><input type="radio" name="satisfaction_degree" value="3">3</label>
+              <label><input type="radio" name="satisfaction_degree" value="4">4</label>
+              <label><input type="radio" name="satisfaction_degree" value="5">5</label>
+            </div>
+            <div class="slider-labels">
+              <span>1: 全く納得できない</span>
+              <span>3: どちらとも言えない</span>
+              <span>5: 非常に納得できる</span>
+            </div>
+          </div>
+
+          <p style="margin-top:14px; margin-bottom:2px; font-weight:bold;">納得・不服の理由（任意）</p>
+          <textarea name="reason_text" id="part2_reason_text" placeholder="例：指摘された通り鼻が少しずれていると思う、など"></textarea>
+
+          <div id="validationErrorBox" class="inline-error"></div>
+          <p class="warning-text">※「次へ進む」を押すと前の問題に戻ることはできません。</p>
+        </div>
+      `;
+    },
+    button_label: idx === baseStimuli.length - 1 ? "アンケートへ進む" : "次へ進む",
+    data: {
+      section: "part2_system_evaluation",
+      question_num: totalNum,
+      stim_id: stim.id,
+      img: stim.file,
+      system_judgment: stim.systemJudgment
+    },
+    on_load: function() {
+      window._currentSatisfactionDegree = null;
+      window._currentPart2ReasonText = "";
+
+      document.querySelectorAll('input[name="satisfaction_degree"]').forEach(radio => {
+        radio.addEventListener("change", clearValidationError);
+      });
+
+      const formEl = document.querySelector("#jspsych-target form");
+      if (formEl) {
+        formEl.setAttribute("novalidate", "novalidate");
+        formEl.addEventListener("submit", function(e) {
+          const selectedSat = document.querySelector('input[name="satisfaction_degree"]:checked');
+          if (!selectedSat) {
+            e.preventDefault();
+            e.stopPropagation();
+            e.stopImmediatePropagation();
+            showValidationError("「納得度（1〜5）」を選択してください。");
+            return false;
+          }
+          window._currentSatisfactionDegree = selectedSat.value;
+          const reasonEl = document.getElementById("part2_reason_text");
+          window._currentPart2ReasonText = reasonEl ? reasonEl.value : "";
+          return true;
+        }, true);
+      }
+    },
+    on_finish: function(data) {
+      data.satisfaction_degree = window._currentSatisfactionDegree;
+      data.reason_text = window._currentPart2ReasonText || "";
+    }
+  });
+});
+
+/* === 5. 作画頻度 ＆ 全体感想画面 === */
+timeline.push({
+  type: jsPsychSurveyHtmlForm,
+  html: `
+    <div class="center-block" style="text-align:left;">
+      <h3>最後に、あなた自身についてお教えください</h3>
+
+      <p style="font-weight:bold; margin-top:20px;">Q1. あなたは日常的にイラスト・絵を描きますか？（必須・1〜4の低い順）</p>
+      <label style="display:block; margin:8px 0; cursor:pointer;"><input type="radio" name="drawing_habit" value="1_rarely"> 1: ほとんど描かない・全く描かない</label>
+      <label style="display:block; margin:8px 0; cursor:pointer;"><input type="radio" name="drawing_habit" value="2_monthly"> 2: 月に数回・たまに描く程度</label>
+      <label style="display:block; margin:8px 0; cursor:pointer;"><input type="radio" name="drawing_habit" value="3_weekly"> 3: 週に1〜2回程度描く</label>
+      <label style="display:block; margin:8px 0; cursor:pointer;"><input type="radio" name="drawing_habit" value="4_daily"> 4: ほぼ毎日描いている</label>
+
+      <p style="font-weight:bold; margin-top:25px;">Q2. 実験全体を通しての気づきやご意見・ご感想があればお聞かせください（任意）</p>
+      <textarea name="overall_feedback" id="overall_feedback" style="max-width:100%; height:80px;"></textarea>
+
+      <div id="validationErrorBox" class="inline-error"></div>
+      <p class="warning-text">※ボタンを押すと回答を確定します。</p>
+    </div>
+  `,
+  button_label: "回答を終了する",
+  data: {
+    section: "final_questionnaire"
+  },
+  on_load: function() {
+    document.querySelectorAll('input[name="drawing_habit"]').forEach(radio => {
+      radio.addEventListener("change", clearValidationError);
+    });
+
+    const formEl = document.querySelector("#jspsych-target form");
+    if (formEl) {
+      formEl.setAttribute("novalidate", "novalidate");
+      formEl.addEventListener("submit", function(e) {
+        const selectedHabit = document.querySelector('input[name="drawing_habit"]:checked');
+        if (!selectedHabit) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          showValidationError("「Q1. 作画頻度（1〜4）」を選択してください。");
+          return false;
+        }
+        return true;
+      }, true);
+    }
+  },
+  on_finish: function(data) {
+    if (data.response) {
+      jsPsych.data.addProperties({
+        drawing_habit: data.response.drawing_habit || null,
+        overall_feedback: data.response.overall_feedback || ""
+      });
+    }
+  }
+});
+
+/* === 6. 実験完了・JSONダウンロード画面 === */
+timeline.push({
+  type: jsPsychSurveyHtmlForm,
+  html: function() {
+    const pId = savedParticipantId || "guest";
+    return `
+      <div class="center-block">
+        <h3>全16問の回答が完了しました！</h3>
+        <p>実験へのご協力、誠にありがとうございました。</p>
+        <p style="color:#0066cc; font-weight:bold; font-size:18px;">[ 実験ID: ${escapeHtml(pId)} ]</p>
+        <p>下のボタンを押して、実験結果のJSONファイルを保存してください。</p>
+        <p>保存が完了したら、DiscordのDMにて担当者まで送付してください。</p>
+        <button type="button" id="downloadJsonBtn" class="btn-download">実験結果を保存（JSON）</button>
+        <p id="downloadStatus" style="margin-top:12px; color:#2e7d32; font-weight:bold; font-size:14px;"></p>
+      </div>
+    `;
+  },
+  button_label: "実験結果を保存（JSON）",
+  on_load: function() {
+    // 完了画面が消えてしまわないよう、jsPsych標準の送信ボタンは非表示にし、専用ダウンロードボタンを使う
+    const submitBtn = document.querySelector('#jspsych-target form input[type="submit"], #jspsych-target form button[type="submit"]');
+    if (submitBtn) {
+      submitBtn.style.display = "none";
+    }
+
+    const dlBtn = document.getElementById("downloadJsonBtn");
+    const statusEl = document.getElementById("downloadStatus");
+    if (dlBtn) {
+      dlBtn.addEventListener("click", function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+
+        const rawData = jsPsych.data.get().values();
+        // 戻り操作でキャンセルされた試行および重複した導入画面ログを除外
+        const cleanedData = [];
+        let lastIntroIdx = -1;
+        rawData.forEach(item => {
+          if (item.cancelled_by_back) return;
+          if (item.section === "intro_id_input") {
+            if (lastIntroIdx !== -1) {
+              cleanedData.splice(lastIntroIdx, 1);
+            }
+            lastIntroIdx = cleanedData.length;
+          }
+          cleanedData.push(item);
+        });
+
+        const pId = savedParticipantId || "guest";
+        const json = JSON.stringify(cleanedData, null, 2);
+        const blob = new Blob([json], { type: "application/json" });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement("a");
+        a.href = url;
+        a.download = `違和感評価結果_${pId}.json`;
+        document.body.appendChild(a);
+        a.click();
+        document.body.removeChild(a);
+        URL.revokeObjectURL(url);
+
+        if (statusEl) {
+          statusEl.textContent = `「違和感評価結果_${pId}.json」をダウンロードしました。`;
+        }
+      });
+    }
+  }
+});
+
+// 実験の開始
+jsPsych.run(timeline);
+</script>
+</html>
