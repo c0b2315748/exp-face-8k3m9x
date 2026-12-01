@@ -59,8 +59,17 @@
       text-align: left;
     }
 
+    .sample-section-header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-bottom: 10px;
+    }
+
     .sample-section-title {
-      margin: 0 0 10px 0;
+      margin: 0;
       font-size: 15px;
       font-weight: bold;
       color: #1e293b;
@@ -154,6 +163,8 @@
       display: inline-block;
       margin: 8px auto 10px auto;
       max-width: 100%;
+      min-width: 200px;
+      min-height: 120px;
       line-height: 0;
       border: 1px solid #666;
       background: #fff;
@@ -188,9 +199,42 @@
       max-height: 48vh;
       width: auto;
       height: auto;
-      margin: 10px auto 14px auto;
+      margin: 10px auto 8px auto;
       display: block;
       background: #fff;
+    }
+
+    .img-reload-bar {
+      margin: 4px auto 10px auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .img-error-msg {
+      display: none;
+      color: #b71c1c;
+      background: #fdecea;
+      border: 1px solid #f5c6cb;
+      border-radius: 6px;
+      padding: 6px 12px;
+      font-size: 13px;
+      font-weight: bold;
+    }
+
+    .btn-reload-img {
+      padding: 5px 12px;
+      background: #f1f5f9;
+      color: #334155;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      cursor: pointer;
+      font-size: 12.5px;
+    }
+
+    .btn-reload-img:hover {
+      background: #e2e8f0;
     }
 
     .btn-sub {
@@ -238,6 +282,41 @@
 
     .btn-download:hover {
       background: #0052a3;
+    }
+
+    .btn-secondary-outline {
+      padding: 10px 20px;
+      font-size: 14px;
+      font-weight: bold;
+      background: #fff;
+      color: #475569;
+      border: 1px solid #cbd5e1;
+      border-radius: 6px;
+      cursor: pointer;
+      margin-top: 14px;
+    }
+
+    .btn-secondary-outline:hover {
+      background: #f8fafc;
+    }
+
+    .resume-box {
+      background: #f0f7ff;
+      border: 1px solid #bfdbfe;
+      border-radius: 8px;
+      padding: 18px;
+      margin: 16px auto;
+      max-width: 600px;
+      text-align: left;
+      line-height: 1.6;
+    }
+
+    .resume-actions {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 12px;
+      justify-content: center;
+      margin-top: 18px;
     }
 
     .parts-box {
@@ -473,8 +552,6 @@ const jsPsych = initJsPsych({
   override_safe_mode: true
 });
 
-const timeline = [];
-
 /* === 画像リストと判定データ === */
 const baseStimuli = [
   { id: "face1", file: "stimuli/face1_鼻(鼻).png", systemJudgment: "鼻がずれている(要確認)" },
@@ -494,8 +571,145 @@ const SPECIAL_OPTIONS = [
   "わからない（判断がつかない）"
 ];
 
+const STORAGE_KEY = "face_eval_experiment_state_v1";
+
 let savedParticipantId = "";
 let goBackToIdInput = false;
+let shouldShowStep1 = true;
+let currentStepIndex = 0;
+let experimentFinished = false;
+let savedDrawingHabit = null;
+let savedOverallFeedback = "";
+let restoredTrials = [];
+
+/* === 実験画像のバックグラウンド先読み === */
+(function preloadStimuliImages() {
+  const urls = [
+    "stimuli/face_sample1.png",
+    "stimuli/face_sample2.png",
+    "stimuli/face_sample3.png",
+    ...baseStimuli.map(s => s.file)
+  ];
+  urls.forEach(src => {
+    const preImg = new Image();
+    preImg.src = src;
+  });
+})();
+
+/* === 誤リロード・タブ閉じ防止 === */
+window.addEventListener("beforeunload", function(e) {
+  if (currentStepIndex > 0 && !experimentFinished) {
+    e.preventDefault();
+    e.returnValue = "";
+  }
+});
+
+/* === localStorage 読み書きユーティリティ === */
+function loadSavedState() {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY);
+    if (!raw) return null;
+    const parsed = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object") return null;
+    return parsed;
+  } catch (e) {
+    return null;
+  }
+}
+
+function saveProgressState(nextStepIndex, newTrialData) {
+  try {
+    if (newTrialData && !newTrialData.cancelled_by_back) {
+      // 同一ステップの重複保存を防止して記録
+      if (newTrialData.section === "intro_id_input") {
+        restoredTrials = restoredTrials.filter(t => t.section !== "intro_id_input");
+      } else if (newTrialData.section && newTrialData.question_num) {
+        restoredTrials = restoredTrials.filter(
+          t => !(t.section === newTrialData.section && t.question_num === newTrialData.question_num)
+        );
+      } else if (newTrialData.section) {
+        restoredTrials = restoredTrials.filter(t => t.section !== newTrialData.section);
+      }
+      restoredTrials.push(Object.assign({}, newTrialData));
+    }
+
+    currentStepIndex = nextStepIndex;
+    const payload = {
+      participantId: savedParticipantId,
+      stepIndex: currentStepIndex,
+      drawingHabit: savedDrawingHabit,
+      overallFeedback: savedOverallFeedback,
+      trials: restoredTrials,
+      updatedAt: Date.now()
+    };
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(payload));
+  } catch (e) {
+    // ストレージ制限環境では無視して続行
+  }
+}
+
+function clearSavedState() {
+  try {
+    localStorage.removeItem(STORAGE_KEY);
+  } catch (e) {
+    // 無視
+  }
+}
+
+/* === 画像の自動リトライ＆手動再読み込み制御 === */
+function setupImageWithRetry(imgEl, originalSrc, errorMsgEl, reloadBtnEl, onLoadedCallback) {
+  if (!imgEl) return;
+  let retryCount = 0;
+  let retryTimer = null;
+
+  function showError(show) {
+    if (errorMsgEl) {
+      errorMsgEl.style.display = show ? "block" : "none";
+    }
+  }
+
+  imgEl.addEventListener("load", function() {
+    if (retryTimer) {
+      clearTimeout(retryTimer);
+      retryTimer = null;
+    }
+    showError(false);
+    if (typeof onLoadedCallback === "function") {
+      onLoadedCallback();
+    }
+  });
+
+  imgEl.addEventListener("error", function() {
+    if (retryCount < 2) {
+      retryCount++;
+      retryTimer = setTimeout(function() {
+        const sep = originalSrc.includes("?") ? "&" : "?";
+        imgEl.src = originalSrc + sep + "retry=" + Date.now();
+      }, 900);
+    } else {
+      showError(true);
+    }
+  });
+
+  if (reloadBtnEl) {
+    reloadBtnEl.addEventListener("click", function(ev) {
+      ev.preventDefault();
+      ev.stopPropagation();
+      retryCount = 0;
+      showError(false);
+      const sep = originalSrc.includes("?") ? "&" : "?";
+      imgEl.src = originalSrc + sep + "reload=" + Date.now();
+    });
+  }
+
+  // すでにキャッシュ済みで読み込み完了していた場合
+  if (imgEl.complete && imgEl.naturalWidth > 0) {
+    showError(false);
+    if (typeof onLoadedCallback === "function") {
+      onLoadedCallback();
+    }
+  }
+}
 
 function escapeHtml(str) {
   return String(str)
@@ -551,12 +765,157 @@ function clearValidationError() {
   }
 }
 
-/* === ステップ 1 ＆ セクション 1 第1問（第1問のみID入力画面へ戻れるループ構成） === */
+/* === ステップ 1：実験ID入力・導入画面 === */
+const step1Trial = {
+  type: jsPsychSurveyHtmlForm,
+  html: function() {
+    return `
+      <div class="center-block">
+        <h2>顔イラストの違和感評価実験</h2>
+        <p style="text-align:left; line-height:1.6;">
+          本実験では、キャラクター顔イラストの「パーツ配置・バランス・構造上の違和感」について評価を行っていただきます。<br>
+          直感的に「変だな」「気になるな」と感じたままをお答えください。
+        </p>
+        <div style="background:#fff3cd; border:1px solid #ffeeba; padding:12px; margin:15px 0; border-radius:4px; font-size:14px; text-align:left; line-height:1.6;">
+          ※一般的な美少女・少年向けアニメキャラクターの顔立ちを想定してご回答ください。<br>
+          ※全16問（前半8問：囲み描画あり／後半8問：システム判定の納得度評価）です。<br>
+          ※実験開始後は前の問題に戻ることはできません（第1問目のみ、この実験ID入力画面へ戻ることができます）。
+        </div>
+
+        <div class="sample-section">
+          <div class="sample-section-header">
+            <p class="sample-section-title">想定するイラストのバランス例</p>
+            <button type="button" id="reloadSamplesBtn" class="btn-reload-img">サンプル画像を再読み込み</button>
+          </div>
+          <div class="sample-grid">
+            <div class="sample-card is-target">
+              <span class="sample-badge target">今回想定する絵（対象）</span>
+              <div class="sample-img-wrap">
+                <img src="stimuli/face_sample1.png" alt="face_sample1" class="sample-img intro-sample-img">
+              </div>
+              <p class="sample-caption">
+                <strong>一般的な美少女・少年アニメキャラクターの顔立ち</strong><br>
+                このバランスの顔立ちを基準として違和感を評価してください。
+              </p>
+            </div>
+            <div class="sample-card is-excluded">
+              <span class="sample-badge excluded">対象外</span>
+              <div class="sample-img-wrap">
+                <img src="stimuli/face_sample2.png" alt="face_sample2" class="sample-img intro-sample-img">
+              </div>
+              <p class="sample-caption">
+                <strong>ギャグ・SD（スーパーデフォルメ）・極端なデフォルメ表現</strong><br>
+                今回の評価基準としては対象外です。
+              </p>
+            </div>
+            <div class="sample-card is-excluded">
+              <span class="sample-badge excluded">対象外</span>
+              <div class="sample-img-wrap">
+                <img src="stimuli/face_sample3.png" alt="face_sample3" class="sample-img intro-sample-img">
+              </div>
+              <p class="sample-caption">
+                <strong>ギャグ・SD（スーパーデフォルメ）・極端なデフォルメ表現</strong><br>
+                今回の評価基準としては対象外です。
+              </p>
+            </div>
+          </div>
+        </div>
+
+        <p style="margin-top:20px; font-weight:bold;">
+          実験IDを入力してください（半角英数字）:<br>
+          <input type="text" id="participant_id_input" name="participant_id" value="${escapeHtml(savedParticipantId)}" autocomplete="off" style="font-size:18px; padding:6px 10px; margin-top:8px; text-align:center; border:1px solid #888; border-radius:4px;">
+        </p>
+        <div id="validationErrorBox" class="inline-error"></div>
+        <p class="warning-text">※「実験を開始する」を押すとセクション1へ進みます。</p>
+      </div>
+    `;
+  },
+  button_label: "実験を開始する",
+  data: {
+    section: "intro_id_input"
+  },
+  on_load: function() {
+    goBackToIdInput = false;
+    currentStepIndex = 0;
+
+    // 3枚のサンプル画像のサイズが異なる場合、一番小さいもの（最大180px）に高さを揃える
+    const sampleImgs = Array.from(document.querySelectorAll(".intro-sample-img"));
+    const sampleWraps = Array.from(document.querySelectorAll(".sample-img-wrap"));
+    const sampleBaseSrcs = [
+      "stimuli/face_sample1.png",
+      "stimuli/face_sample2.png",
+      "stimuli/face_sample3.png"
+    ];
+
+    function adjustSampleHeights() {
+      const heights = sampleImgs
+        .map(im => im.naturalHeight)
+        .filter(h => h > 0);
+      if (heights.length === sampleImgs.length) {
+        const minNatH = Math.min(...heights);
+        const targetH = Math.min(180, minNatH);
+        sampleWraps.forEach(wrap => {
+          wrap.style.height = targetH + "px";
+        });
+      }
+    }
+
+    sampleImgs.forEach((im, i) => {
+      setupImageWithRetry(im, sampleBaseSrcs[i], null, null, adjustSampleHeights);
+    });
+
+    const reloadSamplesBtn = document.getElementById("reloadSamplesBtn");
+    if (reloadSamplesBtn) {
+      reloadSamplesBtn.addEventListener("click", function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        sampleImgs.forEach((im, i) => {
+          im.src = sampleBaseSrcs[i] + "?reload=" + Date.now();
+        });
+      });
+    }
+
+    const idInput = document.getElementById("participant_id_input");
+    if (idInput) {
+      idInput.addEventListener("input", clearValidationError);
+    }
+
+    const formEl = document.querySelector("#jspsych-target form");
+    if (formEl) {
+      formEl.setAttribute("novalidate", "novalidate");
+      formEl.addEventListener("submit", function(e) {
+        const val = idInput ? idInput.value.trim() : "";
+        if (!val) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          showValidationError("実験IDを入力してください。");
+          return false;
+        }
+        if (!/^[a-zA-Z0-9_-]+$/.test(val)) {
+          e.preventDefault();
+          e.stopPropagation();
+          e.stopImmediatePropagation();
+          showValidationError("実験IDは半角英数字（およびハイフン・アンダースコア）で入力してください。");
+          return false;
+        }
+        return true;
+      }, true);
+    }
+  },
+  on_finish: function(data) {
+    const pId = (data.response && data.response.participant_id ? data.response.participant_id : "").trim();
+    savedParticipantId = pId;
+    jsPsych.data.addProperties({ participant_id: pId });
+    saveProgressState(1, data);
+  }
+};
+
+/* === ステップ 2：セクション 1（前半8問） === */
 function createSection1Trial(stim, idx) {
   return {
     type: jsPsychSurveyHtmlForm,
     html: function() {
-      // 上から「パーツ選択肢」→「特殊選択肢」の順で縦並び表示
       const partsHtml = PART_OPTIONS.map((part, i) => `
         <label for="pt_${idx}_${i}">
           <input type="checkbox" class="part-checkbox part-cb" name="selected_parts" value="${part}" id="pt_${idx}_${i}">
@@ -588,6 +947,11 @@ function createSection1Trial(stim, idx) {
           <div class="canvas-wrapper">
             <img id="stimBgImg" src="${stim.file}" alt="${stim.id}" class="canvas-bg-img" draggable="false">
             <canvas id="lassoCanvas" class="lasso-overlay"></canvas>
+          </div>
+
+          <div class="img-reload-bar">
+            <div id="imgErrorMsg" class="img-error-msg">画像の読み込みに失敗しました。通信環境をご確認のうえ「画像を再読み込み」を押してください。</div>
+            <button type="button" id="reloadStimImgBtn" class="btn-reload-img">画像が表示されない場合はここを押して再読み込み</button>
           </div>
 
           <div>
@@ -635,6 +999,8 @@ function createSection1Trial(stim, idx) {
       system_judgment: stim.systemJudgment
     },
     on_load: function() {
+      currentStepIndex = idx + 1;
+
       const imgEl = document.getElementById("stimBgImg");
       const canvas = document.getElementById("lassoCanvas");
       const ctx = canvas.getContext("2d");
@@ -696,7 +1062,6 @@ function createSection1Trial(stim, idx) {
         cssW = rect.width;
         cssH = rect.height;
 
-        // ウィンドウリサイズ時は既存ポリゴン座標も比率追従
         if (prevW > 0 && prevH > 0 && (Math.abs(prevW - cssW) > 1 || Math.abs(prevH - cssH) > 1)) {
           const rx = cssW / prevW;
           const ry = cssH / prevH;
@@ -717,11 +1082,13 @@ function createSection1Trial(stim, idx) {
         redrawAll();
       }
 
-      if (imgEl.complete && imgEl.naturalWidth > 0) {
-        syncCanvasSize();
-      } else {
-        imgEl.addEventListener("load", syncCanvasSize);
-      }
+      setupImageWithRetry(
+        imgEl,
+        stim.file,
+        document.getElementById("imgErrorMsg"),
+        document.getElementById("reloadStimImgBtn"),
+        syncCanvasSize
+      );
 
       function isMeaningfulStroke(pts) {
         if (!pts || pts.length < 3) return false;
@@ -792,7 +1159,6 @@ function createSection1Trial(stim, idx) {
       window.addEventListener("touchend", endDraw);
       window.addEventListener("resize", syncCanvasSize);
 
-      // クリーンアップ用に保持
       window._cleanupSection1Listeners = function() {
         window.removeEventListener("mouseup", endDraw);
         window.removeEventListener("touchend", endDraw);
@@ -851,13 +1217,14 @@ function createSection1Trial(stim, idx) {
             if (window._cleanupSection1Listeners) {
               window._cleanupSection1Listeners();
             }
+            shouldShowStep1 = true;
             goBackToIdInput = true;
+            saveProgressState(0, null);
             jsPsych.finishTrial({ cancelled_by_back: true });
           });
         }
       }
 
-      // キャプチャフェーズ(useCapture = true)でjsPsychプラグインのsubmitハンドラより先に実行し、未回答時は完全に送信を阻止する
       const formEl = document.querySelector("#jspsych-target form");
       if (formEl) {
         formEl.setAttribute("novalidate", "novalidate");
@@ -911,156 +1278,14 @@ function createSection1Trial(stim, idx) {
         data.selected_parts = window._currentSelectedParts || [];
         data.discomfort_degree = window._currentDiscomfortDegree;
         data.reason_text = window._currentReasonText || "";
+        saveProgressState(idx + 2, data);
       }
     }
   };
 }
 
-const step1Trial = {
-  type: jsPsychSurveyHtmlForm,
-  html: function() {
-    return `
-      <div class="center-block">
-        <h2>顔イラストの違和感評価実験</h2>
-        <p style="text-align:left; line-height:1.6;">
-          本実験では、キャラクター顔イラストの「パーツ配置・バランス・構造上の違和感」について評価を行っていただきます。<br>
-          直感的に「変だな」「気になるな」と感じたままをお答えください。
-        </p>
-        <div style="background:#fff3cd; border:1px solid #ffeeba; padding:12px; margin:15px 0; border-radius:4px; font-size:14px; text-align:left; line-height:1.6;">
-          ※一般的な美少女・少年向けアニメキャラクターの顔立ちを想定してご回答ください。<br>
-          ※全16問（前半8問：囲み描画あり／後半8問：システム判定の納得度評価）です。<br>
-          ※実験開始後は前の問題に戻ることはできません（第1問目のみ、この実験ID入力画面へ戻ることができます）。
-        </div>
-
-        <div class="sample-section">
-          <p class="sample-section-title">想定するイラストのバランス例</p>
-          <div class="sample-grid">
-            <div class="sample-card is-target">
-              <span class="sample-badge target">今回想定する絵（対象）</span>
-              <div class="sample-img-wrap">
-                <img src="stimuli/face_sample1.png" alt="face_sample1" class="sample-img intro-sample-img">
-              </div>
-              <p class="sample-caption">
-                <strong>一般的な美少女・少年アニメキャラクターの顔立ち</strong><br>
-                このバランスの顔立ちを基準として違和感を評価してください。
-              </p>
-            </div>
-            <div class="sample-card is-excluded">
-              <span class="sample-badge excluded">対象外</span>
-              <div class="sample-img-wrap">
-                <img src="stimuli/face_sample2.png" alt="face_sample2" class="sample-img intro-sample-img">
-              </div>
-              <p class="sample-caption">
-                <strong>ギャグ・SD（スーパーデフォルメ）・極端なデフォルメ表現</strong><br>
-                今回の評価基準としては対象外です。
-              </p>
-            </div>
-            <div class="sample-card is-excluded">
-              <span class="sample-badge excluded">対象外</span>
-              <div class="sample-img-wrap">
-                <img src="stimuli/face_sample3.png" alt="face_sample3" class="sample-img intro-sample-img">
-              </div>
-              <p class="sample-caption">
-                <strong>ギャグ・SD（スーパーデフォルメ）・極端なデフォルメ表現</strong><br>
-                今回の評価基準としては対象外です。
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <p style="margin-top:20px; font-weight:bold;">
-          実験IDを入力してください（半角英数字）:<br>
-          <input type="text" id="participant_id_input" name="participant_id" value="${escapeHtml(savedParticipantId)}" autocomplete="off" style="font-size:18px; padding:6px 10px; margin-top:8px; text-align:center; border:1px solid #888; border-radius:4px;">
-        </p>
-        <div id="validationErrorBox" class="inline-error"></div>
-        <p class="warning-text">※「実験を開始する」を押すとセクション1へ進みます。</p>
-      </div>
-    `;
-  },
-  button_label: "実験を開始する",
-  data: {
-    section: "intro_id_input"
-  },
-  on_load: function() {
-    goBackToIdInput = false;
-
-    // 3枚のサンプル画像のサイズが異なる場合、一番小さいもの（最大180px）に高さを揃える
-    const sampleImgs = Array.from(document.querySelectorAll(".intro-sample-img"));
-    const sampleWraps = Array.from(document.querySelectorAll(".sample-img-wrap"));
-    let loadedCount = 0;
-    function adjustSampleHeights() {
-      const heights = sampleImgs
-        .map(im => im.naturalHeight)
-        .filter(h => h > 0);
-      if (heights.length === sampleImgs.length) {
-        const minNatH = Math.min(...heights);
-        const targetH = Math.min(180, minNatH);
-        sampleWraps.forEach(wrap => {
-          wrap.style.height = targetH + "px";
-        });
-      }
-    }
-    sampleImgs.forEach(im => {
-      if (im.complete && im.naturalHeight > 0) {
-        loadedCount++;
-      } else {
-        im.addEventListener("load", adjustSampleHeights);
-      }
-    });
-    if (loadedCount === sampleImgs.length) {
-      adjustSampleHeights();
-    }
-
-    const idInput = document.getElementById("participant_id_input");
-    if (idInput) {
-      idInput.addEventListener("input", clearValidationError);
-    }
-
-    const formEl = document.querySelector("#jspsych-target form");
-    if (formEl) {
-      formEl.setAttribute("novalidate", "novalidate");
-      formEl.addEventListener("submit", function(e) {
-        const val = idInput ? idInput.value.trim() : "";
-        if (!val) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          showValidationError("実験IDを入力してください。");
-          return false;
-        }
-        if (!/^[a-zA-Z0-9_-]+$/.test(val)) {
-          e.preventDefault();
-          e.stopPropagation();
-          e.stopImmediatePropagation();
-          showValidationError("実験IDは半角英数字（およびハイフン・アンダースコア）で入力してください。");
-          return false;
-        }
-        return true;
-      }, true);
-    }
-  },
-  on_finish: function(data) {
-    const pId = (data.response && data.response.participant_id ? data.response.participant_id : "").trim();
-    savedParticipantId = pId;
-    jsPsych.data.addProperties({ participant_id: pId });
-  }
-};
-
-/* === ステップ1 + 前半第1問（第1問からステップ1へ戻れる） === */
-timeline.push({
-  timeline: [step1Trial, createSection1Trial(baseStimuli[0], 0)],
-  loop_function: function() {
-    return goBackToIdInput;
-  }
-});
-
-/* === 前半 第2問〜第8問 === */
-for (let i = 1; i < baseStimuli.length; i++) {
-  timeline.push(createSection1Trial(baseStimuli[i], i));
-}
-
-/* === 3. 中締め画面（前半完了） === */
-timeline.push({
+/* === ステップ 3：中締め画面 === */
+const midBreakTrial = {
   type: jsPsychSurveyHtmlForm,
   html: `
     <div class="center-block">
@@ -1075,13 +1300,20 @@ timeline.push({
   button_label: "後半（8問）を開始する",
   data: {
     section: "mid_break"
+  },
+  on_load: function() {
+    currentStepIndex = 9;
+  },
+  on_finish: function(data) {
+    saveProgressState(10, data);
   }
-});
+};
 
-/* === 4. 後半8問：システム出力に対する納得度評価セクション === */
-baseStimuli.forEach(function(stim, idx) {
+/* === ステップ 4：後半8問 === */
+function createSection2Trial(stim, idx) {
   const totalNum = baseStimuli.length + idx + 1;
-  timeline.push({
+  const stepIdx = 10 + idx;
+  return {
     type: jsPsychSurveyHtmlForm,
     html: function() {
       return `
@@ -1089,7 +1321,11 @@ baseStimuli.forEach(function(stim, idx) {
           <p style="font-size:14px; margin:0;">後半 ${idx + 1} / ${baseStimuli.length} 枚目（全16問中 ${totalNum} 問目）</p>
           <div class="assumption-note">※一般的な美少女・少年アニメキャラクターの顔立ちを想定してご回答ください。</div>
 
-          <img src="${stim.file}" alt="${stim.id}" class="static-img">
+          <img id="part2StimImg" src="${stim.file}" alt="${stim.id}" class="static-img">
+          <div class="img-reload-bar">
+            <div id="imgErrorMsg" class="img-error-msg">画像の読み込みに失敗しました。通信環境をご確認のうえ「画像を再読み込み」を押してください。</div>
+            <button type="button" id="reloadStimImgBtn" class="btn-reload-img">画像が表示されない場合はここを押して再読み込み</button>
+          </div>
 
           <div class="system-box">
             <strong>システムの判定結果:</strong><br>
@@ -1129,8 +1365,16 @@ baseStimuli.forEach(function(stim, idx) {
       system_judgment: stim.systemJudgment
     },
     on_load: function() {
+      currentStepIndex = stepIdx;
       window._currentSatisfactionDegree = null;
       window._currentPart2ReasonText = "";
+
+      setupImageWithRetry(
+        document.getElementById("part2StimImg"),
+        stim.file,
+        document.getElementById("imgErrorMsg"),
+        document.getElementById("reloadStimImgBtn")
+      );
 
       document.querySelectorAll('input[name="satisfaction_degree"]').forEach(radio => {
         radio.addEventListener("change", clearValidationError);
@@ -1158,12 +1402,13 @@ baseStimuli.forEach(function(stim, idx) {
     on_finish: function(data) {
       data.satisfaction_degree = window._currentSatisfactionDegree;
       data.reason_text = window._currentPart2ReasonText || "";
+      saveProgressState(stepIdx + 1, data);
     }
-  });
-});
+  };
+}
 
-/* === 5. 作画頻度 ＆ 全体感想画面 === */
-timeline.push({
+/* === ステップ 5：作画頻度 ＆ 全体感想画面 === */
+const finalQuestionnaireTrial = {
   type: jsPsychSurveyHtmlForm,
   html: `
     <div class="center-block" style="text-align:left;">
@@ -1187,6 +1432,7 @@ timeline.push({
     section: "final_questionnaire"
   },
   on_load: function() {
+    currentStepIndex = 18;
     document.querySelectorAll('input[name="drawing_habit"]').forEach(radio => {
       radio.addEventListener("change", clearValidationError);
     });
@@ -1209,16 +1455,19 @@ timeline.push({
   },
   on_finish: function(data) {
     if (data.response) {
+      savedDrawingHabit = data.response.drawing_habit || null;
+      savedOverallFeedback = data.response.overall_feedback || "";
       jsPsych.data.addProperties({
-        drawing_habit: data.response.drawing_habit || null,
-        overall_feedback: data.response.overall_feedback || ""
+        drawing_habit: savedDrawingHabit,
+        overall_feedback: savedOverallFeedback
       });
     }
+    saveProgressState(19, data);
   }
-});
+};
 
-/* === 6. 実験完了・JSONダウンロード画面 === */
-timeline.push({
+/* === ステップ 6：実験完了・JSONダウンロード画面 === */
+const finishTrial = {
   type: jsPsychSurveyHtmlForm,
   html: function() {
     const pId = savedParticipantId || "guest";
@@ -1228,15 +1477,19 @@ timeline.push({
         <p>実験へのご協力、誠にありがとうございました。</p>
         <p style="color:#0066cc; font-weight:bold; font-size:18px;">[ 実験ID: ${escapeHtml(pId)} ]</p>
         <p>下のボタンを押して、実験結果のJSONファイルを保存してください。</p>
-        <p>保存が完了したら、DiscordのDMにて担当者まで送付してください。</p>
         <button type="button" id="downloadJsonBtn" class="btn-download">実験結果を保存（JSON）</button>
         <p id="downloadStatus" style="margin-top:12px; color:#2e7d32; font-weight:bold; font-size:14px;"></p>
+        <div>
+          <button type="button" id="resetForNewParticipantBtn" class="btn-secondary-outline">新しい実験を最初から始める（保存データをリセット）</button>
+        </div>
       </div>
     `;
   },
   button_label: "実験結果を保存（JSON）",
   on_load: function() {
-    // 完了画面が消えてしまわないよう、jsPsych標準の送信ボタンは非表示にし、専用ダウンロードボタンを使う
+    currentStepIndex = 19;
+    experimentFinished = true;
+
     const submitBtn = document.querySelector('#jspsych-target form input[type="submit"], #jspsych-target form button[type="submit"]');
     if (submitBtn) {
       submitBtn.style.display = "none";
@@ -1249,21 +1502,23 @@ timeline.push({
         ev.preventDefault();
         ev.stopPropagation();
 
-        const rawData = jsPsych.data.get().values();
-        // 戻り操作でキャンセルされた試行および重複した導入画面ログを除外
-        const cleanedData = [];
-        let lastIntroIdx = -1;
-        rawData.forEach(item => {
-          if (item.cancelled_by_back) return;
-          if (item.section === "intro_id_input") {
-            if (lastIntroIdx !== -1) {
-              cleanedData.splice(lastIntroIdx, 1);
-            }
-            lastIntroIdx = cleanedData.length;
-          }
-          cleanedData.push(item);
+        // 復元された回答 + 今回のセッションで追加された回答を統合
+        const mergedMap = new Map();
+        const combined = restoredTrials.concat(jsPsych.data.get().values());
+
+        combined.forEach(item => {
+          if (!item || item.cancelled_by_back) return;
+          if (!item.section) return;
+          const key = item.section + "::" + (item.question_num || "0");
+          const enriched = Object.assign({}, item, {
+            participant_id: savedParticipantId || item.participant_id || "guest",
+            drawing_habit: savedDrawingHabit !== null ? savedDrawingHabit : (item.drawing_habit || null),
+            overall_feedback: savedOverallFeedback || item.overall_feedback || ""
+          });
+          mergedMap.set(key, enriched);
         });
 
+        const cleanedData = Array.from(mergedMap.values());
         const pId = savedParticipantId || "guest";
         const json = JSON.stringify(cleanedData, null, 2);
         const blob = new Blob([json], { type: "application/json" });
@@ -1281,10 +1536,126 @@ timeline.push({
         }
       });
     }
-  }
-});
 
-// 実験の開始
-jsPsych.run(timeline);
+    const resetBtn = document.getElementById("resetForNewParticipantBtn");
+    if (resetBtn) {
+      resetBtn.addEventListener("click", function(ev) {
+        ev.preventDefault();
+        ev.stopPropagation();
+        clearSavedState();
+        window.location.reload();
+      });
+    }
+  }
+};
+
+/* === 開始ステップに応じたタイムライン組み立て === */
+function buildTimeline(startStep) {
+  const tl = [];
+
+  if (startStep <= 1) {
+    shouldShowStep1 = (startStep === 0);
+    tl.push({
+      timeline: [
+        {
+          timeline: [step1Trial],
+          conditional_function: function() {
+            return shouldShowStep1;
+          }
+        },
+        createSection1Trial(baseStimuli[0], 0)
+      ],
+      loop_function: function() {
+        return goBackToIdInput;
+      }
+    });
+    for (let i = 1; i < baseStimuli.length; i++) {
+      tl.push(createSection1Trial(baseStimuli[i], i));
+    }
+  } else if (startStep <= 8) {
+    for (let i = startStep - 1; i < baseStimuli.length; i++) {
+      tl.push(createSection1Trial(baseStimuli[i], i));
+    }
+  }
+
+  if (startStep <= 9) {
+    tl.push(midBreakTrial);
+  }
+
+  if (startStep <= 17) {
+    const startSec2Idx = startStep <= 10 ? 0 : startStep - 10;
+    for (let i = startSec2Idx; i < baseStimuli.length; i++) {
+      tl.push(createSection2Trial(baseStimuli[i], i));
+    }
+  }
+
+  if (startStep <= 18) {
+    tl.push(finalQuestionnaireTrial);
+  }
+
+  tl.push(finishTrial);
+  return tl;
+}
+
+function getStepLabel(stepIdx) {
+  if (stepIdx <= 8) return `前半 ${stepIdx} / 8 問目`;
+  if (stepIdx === 9) return "前半終了（中締め画面）";
+  if (stepIdx <= 17) return `後半 ${stepIdx - 9} / 8 問目`;
+  if (stepIdx === 18) return "最終アンケート";
+  return "実験完了・JSON保存画面";
+}
+
+/* === 起動処理（途中保存データがあれば再開確認を表示） === */
+(function startExperiment() {
+  const saved = loadSavedState();
+  if (saved && saved.stepIndex && saved.stepIndex > 0) {
+    const target = document.getElementById("jspsych-target");
+    const safeId = escapeHtml(saved.participantId || "未設定");
+    const stepText = escapeHtml(getStepLabel(saved.stepIndex));
+
+    target.innerHTML = `
+      <div class="center-block">
+        <h2>前回の回答データが見つかりました</h2>
+        <div class="resume-box">
+          ページが再読み込みされたため、直前まで回答していたデータが保存されています。<br><br>
+          <strong>実験ID:</strong> ${safeId}<br>
+          <strong>再開位置:</strong> ${stepText}
+        </div>
+        <div class="resume-actions">
+          <button type="button" id="resumeExpBtn" class="btn-download" style="margin-top:0;">前回の続きから再開する</button>
+          <button type="button" id="restartExpBtn" class="btn-secondary-outline" style="margin-top:0;">最初からやり直す</button>
+        </div>
+      </div>
+    `;
+
+    document.getElementById("resumeExpBtn").addEventListener("click", function() {
+      savedParticipantId = saved.participantId || "";
+      savedDrawingHabit = saved.drawingHabit || null;
+      savedOverallFeedback = saved.overallFeedback || "";
+      restoredTrials = Array.isArray(saved.trials) ? saved.trials : [];
+      currentStepIndex = saved.stepIndex;
+
+      jsPsych.data.addProperties({
+        participant_id: savedParticipantId,
+        drawing_habit: savedDrawingHabit,
+        overall_feedback: savedOverallFeedback
+      });
+
+      jsPsych.run(buildTimeline(saved.stepIndex));
+    });
+
+    document.getElementById("restartExpBtn").addEventListener("click", function() {
+      clearSavedState();
+      savedParticipantId = "";
+      savedDrawingHabit = null;
+      savedOverallFeedback = "";
+      restoredTrials = [];
+      currentStepIndex = 0;
+      jsPsych.run(buildTimeline(0));
+    });
+  } else {
+    jsPsych.run(buildTimeline(0));
+  }
+})();
 </script>
 </html>
